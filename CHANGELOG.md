@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.6] - 2026-12-10
+
+- fix: keep the content panel fully on-screen on narrow (mobile) viewports: clamp panel size and position to the viewport including saved states, stop squeezing the host page when it would crush it, and let wide tables and long code lines scroll inside the summary instead of overflowing the panel. Fixes #26.
+- fix: support touch drag and resize for the panel by switching drag/resize handling from mouse events to pointer events.
+
 ## [0.8.5] - 2026-10-28
 
 - feat: add an option to keep reasoning collapsed while thinking, disabled by default. Reasoning still automatically collapses when the answer starts.
