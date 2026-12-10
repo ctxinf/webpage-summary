@@ -37,11 +37,11 @@ export function ModelPromptSelector({
   return (
     <div
       className={cn(
-        'flex items-center shrink-0',
+        'flex items-center min-w-0',
         isFloating ? 'justify-center gap-1.5' : 'gap-1.5 justify-start',
       )}
     >
-      <div className="relative flex items-center">
+      <div className="relative flex items-center min-w-0">
         {currentModel && (() => {
           const providerDef = getModelProviderDefinition(currentModel.providerId);
           const iconUrl = getModelDisplayIcon(currentModel);
@@ -60,7 +60,7 @@ export function ModelPromptSelector({
         })()}
         <select
           className={cn(
-            'appearance-none pl-7 pr-6 py-1 outline-none font-medium max-w-[120px] truncate cursor-pointer transition-colors',
+            'appearance-none pl-7 pr-6 py-1 outline-none font-medium w-full min-w-0 max-w-[120px] truncate cursor-pointer transition-colors',
             isFloating
               ? 'border border-border rounded-lg text-xs bg-background shadow-sm text-foreground'
               : 'border border-border rounded-full text-xs bg-background/90 backdrop-blur shadow-sm hover:bg-muted text-foreground',
@@ -82,10 +82,10 @@ export function ModelPromptSelector({
           className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
         />
       </div>
-      <div className="relative">
+      <div className="relative min-w-0">
         <select
           className={cn(
-            'appearance-none pl-2 pr-6 py-1 outline-none font-medium max-w-[120px] truncate cursor-pointer transition-colors',
+            'appearance-none pl-2 pr-6 py-1 outline-none font-medium w-full min-w-0 max-w-[120px] truncate cursor-pointer transition-colors',
             isFloating
               ? 'border border-border rounded-lg text-xs bg-background shadow-sm text-foreground'
               : 'border border-border rounded-full text-xs bg-background/90 backdrop-blur shadow-sm hover:bg-muted text-foreground',

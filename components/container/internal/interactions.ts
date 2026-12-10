@@ -29,11 +29,15 @@ export function useResizable<T extends HTMLElement>({
   const resizeDir = useRef<ResizeDirection>('bottomRight');
   const limits = useRef({ minW: 0, maxW: Infinity, minH: 0, maxH: Infinity });
 
-  const startResize = (event: React.MouseEvent, direction: ResizeDirection) => {
+  const activePointerId = useRef<number | null>(null);
+
+  const startResize = (event: React.PointerEvent, direction: ResizeDirection) => {
     if (!enabled || !targetRef.current) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
 
+    activePointerId.current = event.pointerId;
     isResizingRef.current = true;
     startMouse.current = { x: event.clientX, y: event.clientY };
     
@@ -48,23 +52,31 @@ export function useResizable<T extends HTMLElement>({
     resizeDir.current = direction;
 
     const computed = window.getComputedStyle(el);
+    // Only plain px values are usable limits. Percentages and math functions
+    // (e.g. max-width: 100%, min-width: min(384px, 100% - 32px)) would
+    // parseFloat into bogus numbers (100% -> 100) and clamp resizing shut;
+    // for those, fall back to no JS limit and let CSS min/max-width clamp.
+    const pxLimit = (value: string, fallback: number) =>
+      /^-?\d+(\.\d+)?px$/.test(value.trim()) ? parseFloat(value) : fallback;
     limits.current = {
-      minW: parseFloat(computed.minWidth) || 0,
-      maxW: parseFloat(computed.maxWidth) || Infinity,
-      minH: parseFloat(computed.minHeight) || 0,
-      maxH: parseFloat(computed.maxHeight) || Infinity,
+      minW: pxLimit(computed.minWidth, 0),
+      maxW: pxLimit(computed.maxWidth, Infinity),
+      minH: pxLimit(computed.minHeight, 0),
+      maxH: pxLimit(computed.maxHeight, Infinity),
     };
 
     if (onResizeStart) onResizeStart();
 
-    document.addEventListener('mousemove', resize);
-    document.addEventListener('mouseup', stopResize);
+    document.addEventListener('pointermove', resize);
+    document.addEventListener('pointerup', stopResize);
+    document.addEventListener('pointercancel', stopResize);
   };
 
   const rafRef = useRef<number | null>(null);
 
-  const resize = (event: MouseEvent) => {
+  const resize = (event: PointerEvent) => {
     if (!isResizingRef.current || !targetRef.current) return;
+    if (activePointerId.current !== null && event.pointerId !== activePointerId.current) return;
     
     // Calculate new dimensions immediately to avoid stale event data
     const diffX = event.clientX - startMouse.current.x;
@@ -123,16 +135,19 @@ export function useResizable<T extends HTMLElement>({
 
   const stopResize = () => {
     isResizingRef.current = false;
+    activePointerId.current = null;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (onResizeEnd) onResizeEnd();
-    document.removeEventListener('mousemove', resize);
-    document.removeEventListener('mouseup', stopResize);
+    document.removeEventListener('pointermove', resize);
+    document.removeEventListener('pointerup', stopResize);
+    document.removeEventListener('pointercancel', stopResize);
   };
 
   useEffect(() => {
     return () => {
-      document.removeEventListener('mousemove', resize);
-      document.removeEventListener('mouseup', stopResize);
+      document.removeEventListener('pointermove', resize);
+      document.removeEventListener('pointerup', stopResize);
+      document.removeEventListener('pointercancel', stopResize);
     };
   }, []);
 
@@ -155,10 +170,12 @@ export function useDraggable<T extends HTMLElement>({
   const isDraggingRef = useRef(false);
   const startMouse = useRef({ x: 0, y: 0 });
   const startPos = useRef({ left: 0, top: 0 });
-  const THRESHOLD = 10;
 
-  const startDrag = (event: React.MouseEvent<HTMLElement>) => {
-    if (!enabled || !targetRef.current || event.button !== 0) return;
+  const activePointerId = useRef<number | null>(null);
+
+  const startDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (!enabled || !targetRef.current) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
 
     const target = event.target as HTMLElement;
     const dragHandle = target.closest('[data-drag-handle]');
@@ -167,6 +184,7 @@ export function useDraggable<T extends HTMLElement>({
     const controlEl = target.closest('button, select, input, textarea, a');
     if (controlEl) return;
 
+    activePointerId.current = event.pointerId;
     startMouse.current = { x: event.clientX, y: event.clientY };
     const rect = targetRef.current.getBoundingClientRect();
     startPos.current = { left: rect.left, top: rect.top };
@@ -174,12 +192,14 @@ export function useDraggable<T extends HTMLElement>({
 
     if (onDragStart) onDragStart();
 
-    document.addEventListener('mousemove', drag);
-    document.addEventListener('mouseup', endDrag);
+    document.addEventListener('pointermove', drag);
+    document.addEventListener('pointerup', endDrag);
+    document.addEventListener('pointercancel', endDrag);
   };
 
-  const drag = (event: MouseEvent) => {
+  const drag = (event: PointerEvent) => {
     if (!isDraggingRef.current || !targetRef.current) return;
+    if (activePointerId.current !== null && event.pointerId !== activePointerId.current) return;
     const el = targetRef.current;
     
     const clientWidth = document.documentElement.clientWidth;
@@ -189,16 +209,15 @@ export function useDraggable<T extends HTMLElement>({
     let newX = startPos.current.left + (event.clientX - startMouse.current.x);
     let newY = startPos.current.top + (event.clientY - startMouse.current.y);
 
-    if (newX < 0) newX = 0;
-    else if (newX + elementWidth + THRESHOLD > clientWidth) {
-      newX = clientWidth - elementWidth - THRESHOLD;
-    }
+    // Keep the whole panel inside the viewport with the same 16px margin
+    // the saved-state clamp applies on drag end, so the panel stops at the
+    // boundary instead of snapping back after release.
+    const MARGIN = 16;
+    const maxX = Math.max(MARGIN, clientWidth - elementWidth - MARGIN);
+    newX = Math.min(Math.max(newX, MARGIN), maxX);
 
-    const HEADER_HEIGHT = 50; // Ensure header is visible
-    if (newY < 0) newY = 0;
-    else if (newY + HEADER_HEIGHT > clientHeight) {
-      newY = clientHeight - HEADER_HEIGHT;
-    }
+    const maxY = Math.max(MARGIN, clientHeight - el.clientHeight - MARGIN);
+    newY = Math.min(Math.max(newY, MARGIN), maxY);
 
     const newRight = clientWidth - (newX + elementWidth);
 
@@ -211,15 +230,18 @@ export function useDraggable<T extends HTMLElement>({
 
   const endDrag = () => {
     isDraggingRef.current = false;
+    activePointerId.current = null;
     if (onDragEnd) onDragEnd();
-    document.removeEventListener('mousemove', drag);
-    document.removeEventListener('mouseup', endDrag);
+    document.removeEventListener('pointermove', drag);
+    document.removeEventListener('pointerup', endDrag);
+    document.removeEventListener('pointercancel', endDrag);
   };
 
   useEffect(() => {
     return () => {
-      document.removeEventListener('mousemove', drag);
-      document.removeEventListener('mouseup', endDrag);
+      document.removeEventListener('pointermove', drag);
+      document.removeEventListener('pointerup', endDrag);
+      document.removeEventListener('pointercancel', endDrag);
     };
   }, []);
 

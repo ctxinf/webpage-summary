@@ -140,7 +140,7 @@ export function ContentAppFrame({ onClose, isMain = true, onAdd, summaryRequest 
       />
       {/* 顶部栏 / Top Bar */}
       <header
-        className="px-1 py-1 bg-background border-b border-border grid grid-cols-[1fr_auto_1fr] items-center cursor-move whitespace-nowrap gap-2 select-none"
+        className="px-1 py-1 bg-background border-b border-border grid grid-cols-[auto_minmax(0,1fr)_auto] items-center cursor-move whitespace-nowrap gap-2 select-none touch-none"
         data-drag-handle
       >
         <div className="flex items-stretch gap-1.5 justify-start shrink-0 h-full">
@@ -238,8 +238,8 @@ export function ContentAppFrame({ onClose, isMain = true, onAdd, summaryRequest 
           data-section="top-sticky-line"
           className="absolute top-0.5 left-1 right-3 flex justify-between flex-row z-10 pointer-events-none [&>*]:pointer-events-auto"
         >
-          <div className="flex items-center rounded-lg underline decoration-dashed text-nowrap text-[10px] font-light bg-background/10 px-1.5 py-0.5 text-zinc-500 leading-tight">
-            <div title="click the right eye button to View&Change">
+          <div className="flex items-center min-w-0 rounded-lg underline decoration-dashed text-nowrap text-[10px] font-light bg-background/10 px-1.5 py-0.5 text-zinc-500 leading-tight">
+            <div className="min-w-0 truncate" title="click the right eye button to View&Change">
               <span>
                 {pageContentTokenCount !== null 
                   ? (currentModel?.maxInputTokens && currentModel.maxInputTokens > 0 && pageContentTokenCount > currentModel.maxInputTokens)

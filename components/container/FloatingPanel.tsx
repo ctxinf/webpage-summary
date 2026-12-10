@@ -64,17 +64,17 @@ export function FloatingPanel({
         right: savedState.right || undefined,
         bottom: savedState.bottom || undefined,
       } : undefined}
-      onMouseDown={startDrag}
+      onPointerDown={startDrag}
       className={cn(
         "fixed top-[4em] right-[4em] bg-background rounded-xl shadow-[0_12px_48px_rgba(0,0,0,0.12)] border border-zinc-200/60 flex flex-col z-[2147483647] max-w-[100vw] max-h-[100vh]",
         className
       )}
     >
       {/* Edge handles */}
-      <div className="absolute bottom-0 left-0 w-full h-1.5 cursor-ns-resize z-50" onMouseDown={(e) => startResize(e, 'bottom')} />
-      <div className="absolute top-0 left-0 w-1.5 h-full cursor-ew-resize z-50" onMouseDown={(e) => startResize(e, 'left')} />
+      <div className="absolute bottom-0 left-0 w-full h-1.5 cursor-ns-resize z-50 touch-none" onPointerDown={(e) => startResize(e, 'bottom')} />
+      <div className="absolute top-0 left-0 w-1.5 h-full cursor-ew-resize z-50 touch-none" onPointerDown={(e) => startResize(e, 'left')} />
       {/* Corner handle */}
-      <div className="absolute bottom-0 left-0 w-3 h-3 cursor-sw-resize z-50" onMouseDown={(e) => startResize(e, 'bottomLeft')} />
+      <div className="absolute bottom-0 left-0 w-3 h-3 cursor-sw-resize z-50 touch-none" onPointerDown={(e) => startResize(e, 'bottomLeft')} />
       
       {children}
     </div>

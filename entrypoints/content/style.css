@@ -36,11 +36,32 @@
 
     /* webpage-summary default CSS variables */
     --webpage-summary-panel-srem: 16px;
-    --webpage-summary-panel-width: calc(30 * var(--webpage-summary-panel-srem));
-    --webpage-summary-panel-height: calc(36 * var(--webpage-summary-panel-srem));
-    --webpage-summary-panel-sidebar-width: calc(24 * var(--webpage-summary-panel-srem));
+    /* Panel geometry must never exceed the viewport: on narrow (mobile)
+       viewports the panel shrinks to fit with a 1srem margin instead of
+       sliding off-screen. dvw/dvh track mobile browser chrome. */
+    --webpage-summary-panel-width: min(calc(30 * var(--webpage-summary-panel-srem)), calc(100% - 2 * var(--webpage-summary-panel-srem)));
+    --webpage-summary-panel-height: min(calc(36 * var(--webpage-summary-panel-srem)), calc(100dvh - 2 * var(--webpage-summary-panel-srem)));
+    --webpage-summary-panel-sidebar-width: min(calc(24 * var(--webpage-summary-panel-srem)), 100%);
     --webpage-summary-panel-top: calc(4 * var(--webpage-summary-panel-srem));
     --webpage-summary-panel-right: calc(4 * var(--webpage-summary-panel-srem));
+  }
+
+  /* Rendered markdown must wrap/scroll inside the panel, never widen it. */
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
   }
 
   button {

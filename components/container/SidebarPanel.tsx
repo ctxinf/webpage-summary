@@ -131,8 +131,8 @@ export function SidebarPanel({
     >
       {/* Left Resize Handle */}
       <div 
-        className="absolute top-0 left-0 w-2 h-full cursor-ew-resize z-50 hover:bg-zinc-900/10 transition-colors" 
-        onMouseDown={(e) => startResize(e, 'left')} 
+        className="absolute top-0 left-0 w-3 h-full cursor-ew-resize z-50 hover:bg-zinc-900/10 transition-colors touch-none"
+        onPointerDown={(e) => startResize(e, 'left')} 
       />
       
       {children}

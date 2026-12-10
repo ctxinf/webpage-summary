@@ -86,6 +86,13 @@ function UnifiedPanelRenderer({ children, storageKey, initialOffset }: { childre
       return;
     }
 
+    // On narrow viewports squeezing the host page would crush it to a
+    // sliver (or negative width); overlay the panel instead.
+    if (document.documentElement.clientWidth - width < 320) {
+      styleEl.textContent = '';
+      return;
+    }
+
     const transitionRule = disableTransition 
       ? 'transition: none !important;' 
       : `transition: width ${speed}s cubic-bezier(0.16, 1, 0.3, 1), margin-right ${speed}s cubic-bezier(0.16, 1, 0.3, 1) !important;`;
@@ -127,29 +134,38 @@ function UnifiedPanelRenderer({ children, storageKey, initialOffset }: { childre
 
     if (mode === 'floating' && isFloatingLoaded) {
       if (floatingState) {
-        el.style.width = `${floatingState.width}px`;
-        el.style.height = `${floatingState.height}px`;
-        el.style.left = floatingState.left || '';
-        el.style.top = floatingState.top || '';
-        el.style.right = floatingState.right || '';
-        el.style.bottom = floatingState.bottom || '';
+        // A size/position saved on a large screen must not push the panel
+        // off a smaller (e.g. mobile) viewport.
+        const margin = 16;
+        const width = Math.min(floatingState.width, document.documentElement.clientWidth - 2 * margin);
+        const height = Math.min(floatingState.height, window.innerHeight - 2 * margin);
+        const clampPos = (value: string, viewport: number, size: number) => {
+          const parsed = parseFloat(value);
+          if (!Number.isFinite(parsed)) return value || '';
+          return `${Math.min(Math.max(parsed, margin), Math.max(margin, viewport - size - margin))}px`;
+        };
+        el.style.width = `${width}px`;
+        el.style.height = `${height}px`;
+        el.style.left = floatingState.left ? clampPos(floatingState.left, document.documentElement.clientWidth, width) : '';
+        el.style.top = floatingState.top ? clampPos(floatingState.top, window.innerHeight, height) : '';
+        el.style.right = floatingState.right ? clampPos(floatingState.right, document.documentElement.clientWidth, width) : '';
+        el.style.bottom = floatingState.bottom ? clampPos(floatingState.bottom, window.innerHeight, height) : '';
       } else {
         el.style.width = 'var(--webpage-summary-panel-width)';
         el.style.height = 'var(--webpage-summary-panel-height)';
         el.style.left = '';
-        if (initialOffset) {
-          el.style.top = `clamp(16px, calc(var(--webpage-summary-panel-top) + ${initialOffset.y}px), calc(100vh - 37 * var(--webpage-summary-panel-srem)))`;
-          el.style.right = `clamp(16px, calc(var(--webpage-summary-panel-right) + ${initialOffset.x}px), calc(100vw - 31 * var(--webpage-summary-panel-srem)))`;
-        } else {
-          el.style.top = 'var(--webpage-summary-panel-top)';
-          el.style.right = 'var(--webpage-summary-panel-right)';
-        }
+        // Keep the whole panel on-screen: the default 4srem offsets only
+        // apply when the viewport can afford them.
+        const offsetX = initialOffset?.x ?? 0;
+        const offsetY = initialOffset?.y ?? 0;
+        el.style.top = `clamp(16px, calc(var(--webpage-summary-panel-top) + ${offsetY}px), calc(100dvh - var(--webpage-summary-panel-height) - 16px))`;
+        el.style.right = `clamp(16px, calc(var(--webpage-summary-panel-right) + ${offsetX}px), calc(100% - var(--webpage-summary-panel-width) - 16px))`;
         el.style.bottom = '';
       }
       el.style.transform = 'none';
     } else if (mode === 'sidebar' && isSidebarLoaded) {
       if (sidebarWidth) {
-        el.style.width = `${sidebarWidth}px`;
+        el.style.width = `${Math.min(sidebarWidth, document.documentElement.clientWidth)}px`;
       } else {
         el.style.width = 'var(--webpage-summary-panel-sidebar-width)';
       }
@@ -162,6 +178,37 @@ function UnifiedPanelRenderer({ children, storageKey, initialOffset }: { childre
     }
   }, [mode, isFloatingLoaded, floatingState, isSidebarLoaded, sidebarWidth]);
 
+  // Rotation / window resize can strand the panel off-screen; pull it back in.
+  useEffect(() => {
+    const onResize = () => {
+      const el = containerRef.current;
+      if (!el) return;
+      const margin = 16;
+      if (mode === 'floating') {
+        const width = Math.min(el.offsetWidth, document.documentElement.clientWidth - 2 * margin);
+        const height = Math.min(el.offsetHeight, window.innerHeight - 2 * margin);
+        el.style.width = `${width}px`;
+        el.style.height = `${height}px`;
+        const rect = el.getBoundingClientRect();
+        if (el.style.left) {
+          el.style.left = `${Math.min(Math.max(rect.left, margin), Math.max(margin, document.documentElement.clientWidth - width - margin))}px`;
+        } else {
+          el.style.right = `${Math.min(Math.max(document.documentElement.clientWidth - rect.right, margin), Math.max(margin, document.documentElement.clientWidth - width - margin))}px`;
+        }
+        if (el.style.bottom) {
+          el.style.bottom = `${Math.min(Math.max(window.innerHeight - rect.bottom, margin), Math.max(margin, window.innerHeight - height - margin))}px`;
+        } else {
+          el.style.top = `${Math.min(Math.max(rect.top, margin), Math.max(margin, window.innerHeight - height - margin))}px`;
+        }
+      } else if (mode === 'sidebar') {
+        el.style.width = `${Math.min(el.offsetWidth, document.documentElement.clientWidth)}px`;
+        updateHostSqueeze(el.offsetWidth, true);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [mode]);
+
   if (!isFloatingLoaded || !isSidebarLoaded) return null;
 
   const isFloating = mode === 'floating';
@@ -169,24 +216,24 @@ function UnifiedPanelRenderer({ children, storageKey, initialOffset }: { childre
   return (
     <div
       ref={containerRef}
-      onMouseDown={isFloating ? startDrag : undefined}
+      onPointerDown={isFloating ? startDrag : undefined}
       className={cn(
         "flex flex-col z-[2147483647]",
-        isFloating 
-          ? "fixed bg-background rounded-xl shadow-[0_12px_48px_rgba(0,0,0,0.12)] border border-zinc-200/60 max-w-[100vw] max-h-[100vh] min-w-[calc(24*var(--webpage-summary-panel-srem))] min-h-[calc(14*var(--webpage-summary-panel-srem))]"
-          : "fixed right-0 top-0 bottom-0 h-screen bg-background/95 backdrop-blur-xl border-l border-zinc-200 shadow-2xl text-zinc-950 min-w-[calc(20*var(--webpage-summary-panel-srem))]"
+        isFloating
+          ? "fixed bg-background rounded-xl shadow-[0_12px_48px_rgba(0,0,0,0.12)] border border-zinc-200/60 max-w-[calc(100%-2*var(--webpage-summary-panel-srem))] max-h-[calc(100dvh-2*var(--webpage-summary-panel-srem))] min-w-[min(calc(24*var(--webpage-summary-panel-srem)),calc(100%-2*var(--webpage-summary-panel-srem)))] min-h-[min(calc(14*var(--webpage-summary-panel-srem)),calc(100dvh-2*var(--webpage-summary-panel-srem)))]"
+          : "fixed right-0 top-0 bottom-0 h-[100dvh] bg-background/95 backdrop-blur-xl border-l border-zinc-200 shadow-2xl text-zinc-950 max-w-full min-w-[min(calc(20*var(--webpage-summary-panel-srem)),100%)]"
       )}
     >
       {isFloating ? (
         <>
-          <div className="absolute bottom-0 left-0 w-full h-1.5 cursor-ns-resize z-50" onMouseDown={(e) => startFloatingResize(e, 'bottom')} />
-          <div className="absolute top-0 left-0 w-1.5 h-full cursor-ew-resize z-50" onMouseDown={(e) => startFloatingResize(e, 'left')} />
-          <div className="absolute bottom-0 left-0 w-3 h-3 cursor-sw-resize z-50" onMouseDown={(e) => startFloatingResize(e, 'bottomLeft')} />
+          <div className="absolute bottom-0 left-0 w-full h-3 cursor-ns-resize z-50 touch-none" onPointerDown={(e) => startFloatingResize(e, 'bottom')} />
+          <div className="absolute top-0 left-0 w-3 h-full cursor-ew-resize z-50 touch-none" onPointerDown={(e) => startFloatingResize(e, 'left')} />
+          <div className="absolute bottom-0 left-0 w-5 h-5 cursor-sw-resize z-50 touch-none" onPointerDown={(e) => startFloatingResize(e, 'bottomLeft')} />
         </>
       ) : (
-        <div 
-          className="absolute top-0 left-0 w-2 h-full cursor-ew-resize z-50 hover:bg-zinc-900/10 transition-colors" 
-          onMouseDown={(e) => startSidebarResize(e, 'left')} 
+        <div
+          className="absolute top-0 left-0 w-3 h-full cursor-ew-resize z-50 hover:bg-zinc-900/10 transition-colors touch-none"
+          onPointerDown={(e) => startSidebarResize(e, 'left')}
         />
       )}
       
